@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ニュース英単語クイズ v1.3</title>
+  <style>
+    :root { --bg:#f6f6f7; --fg:#111; --muted:#666; --border:#e5e5e5; --accent:#111; --ok:#16a34a; --okbg:#ecfdf5; --ng:#dc2626; --ngbg:#fef2f2; }
+    *{ box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--fg); font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    .wrap { max-width: 1000px; margin: 0 auto; padding: 16px; }
+    header { display:flex; align-items:center; justify-content:space-between; margin-bottom: 16px; gap: 8px; flex-wrap: wrap; }
+    h1 { font-size: 22px; margin: 0; font-weight: 800; letter-spacing: .01em; }
+    .card { background:#fff; border:1px solid var(--border); border-radius:16px; }
+    .p16 { padding: 16px; }
+    .row { display:flex; gap: 12px; align-items:center; }
+    .grid2 { display:grid; grid-template-columns:1fr 1fr; gap: 8px; }
+    .grid3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap: 8px; }
+    .grid4 { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap: 8px; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .btn { cursor:pointer; border-radius:12px; padding:10px 16px; border:1px solid var(--accent); background:var(--accent); color:#fff; }
+    .btn.sec { border-color: var(--border); background:#fff; color:var(--fg); }
+    .btn.dan { border-color: var(--ng); background:#fff; color: var(--ng); }
+    .btn.icon { padding: 6px 10px; border-radius:999px; }
+    .select, .input { padding: 10px 12px; border-radius:10px; border:1px solid var(--border); background:#fff; }
+    .chip { padding: 8px 10px; border:1px solid var(--border); border-radius:999px; background:#fff; cursor:pointer; }
+    .chip.active { background: var(--accent); color:#fff; border-color: var(--accent); }
+    .opt { text-align:left; padding:12px 14px; border-radius:14px; border:1px solid var(--border); background:#fff; cursor:pointer; font-size: 16px; }
+    .opt.ok { border-color: var(--ok); background: var(--okbg); }
+    .opt.ng { border-color: var(--ng); background: var(--ngbg); }
+    .bar { width:220px; height:8px; background:#eee; border-radius:999px; overflow:hidden; }
+    .bar>div{ height:100%; background: var(--accent); }
+    .modal { position:fixed; inset:0; background:rgba(0,0,0,.35); display:flex; align-items:center; justify-content:center; padding:16px; z-index:1000; }
+    .modal>.card { width:100%; max-width:760px; }
+    .tbl { width:100%; border-collapse:collapse; font-size:13px; }
+    .tbl th, .tbl td { text-align:left; padding:8px; }
+    .tbl thead { background:#fafafa; }
+    .tbl tr+tr { border-top:1px solid #eee; }
+    .note { font-size: 12px; color: var(--muted); margin-left: 4px; }
+    .hint { font-size: 12px; color:#444; background:#fafafa; border:1px dashed #ddd; padding:8px 10px; border-radius:10px; }
+    .csvarea { width: 100%; min-height: 80px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  </style>
+  <!-- React UMD + Babel for single-file hosting -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body>
+  <div id="root" class="wrap"></div>
+
+  <script type="text/babel">
+    const { useEffect, useMemo, useState } = React;
+
+    // -------------------- DATA --------------------
+    const THEMES = [
+      { key: "politics", label: "政治" },
+      { key: "economy", label: "経済" },
+      { key: "science", label: "科学・テック" },
+      { key: "weather", label: "天気" },
+      { key: "disaster", label: "災害" },
+      { key: "sports", label: "スポーツ" },
+      { key: "world", label: "国際・社会" },
+    ];
+
+    const DEFAULT_WORDS = [
+      // level 1
+      { word: "election", meaning: "選挙", level: 1, theme: "politics", expl: "有権者が代表者を選ぶプロセス。", example: "The election results will be announced tonight." },
+      { word: "budget", meaning: "予算", level: 1, theme: "economy", expl: "一定期間の収入と支出の計画。", example: "The government announced a new budget for education." },
+      { word: "forecast", meaning: "予報", level: 1, theme: "weather", expl: "将来の天気や状況の見通し。", example: "The weather forecast predicts heavy rain." },
+      { word: "venue", meaning: "会場", level: 1, theme: "sports", expl: "イベントが行われる場所。", example: "The venue will host three matches tomorrow." },
+      { word: "poll", meaning: "世論調査", level: 1, theme: "politics", expl: "人々の意見を集計する調査。", example: "A new poll shows rising approval ratings." },
+      { word: "wildfire", meaning: "山火事", level: 1, theme: "weather", expl: "森林や草地で広がる大規模な火災。", example: "Firefighters are battling a massive wildfire." },
+      { word: "medalist", meaning: "メダリスト", level: 1, theme: "sports", expl: "競技でメダルを獲得した選手。", example: "She is a two-time Olympic medalist." },
+
+      // level 2
+      { word: "inflation", meaning: "インフレ（物価上昇）", level: 2, theme: "economy", expl: "物価が継続的に上がり、貨幣価値が下がること。", example: "Inflation has slowed compared to last year." },
+      { word: "evacuate", meaning: "避難する/させる", level: 2, theme: "disaster", expl: "危険区域から人々を安全な場所へ移すこと。", example: "Residents were told to evacuate ahead of the storm." },
+      { word: "orbit", meaning: "軌道", level: 2, theme: "science", expl: "天体や衛星が回る道筋。", example: "The satellite entered Earth's orbit." },
+      { word: "drought", meaning: "干ばつ", level: 2, theme: "weather", expl: "雨が少ない状態が長期間続くこと。", example: "The region is suffering from a severe drought." },
+      { word: "shortage", meaning: "不足", level: 2, theme: "economy", expl: "需要に対して供給が足りない状態。", example: "There is a shortage of housing in the city." },
+      { word: "qualifier", meaning: "予選通過者/予選", level: 2, theme: "sports", expl: "本戦に進むための予選/通過者。", example: "He advanced as a top qualifier." },
+      { word: "surge", meaning: "急増", level: 2, theme: "economy", expl: "短期間で急に増えること。", example: "There was a surge in online sales." },
+
+      // level 3
+      { word: "sanction", meaning: "制裁", level: 3, theme: "world", expl: "行動を制限する公式な処置。", example: "The country faces new trade sanctions." },
+      { word: "diplomacy", meaning: "外交", level: 3, theme: "world", expl: "国家間の交渉や関係管理。", example: "Diplomacy helped ease tensions in the region." },
+      { word: "merger", meaning: "合併", level: 3, theme: "economy", expl: "2つ以上の会社が一つになること。", example: "The merger could reshape the tech industry." },
+      { word: "breakthrough", meaning: "大きな進展/突破口", level: 3, theme: "science", expl: "長年の問題を解決する重要な進歩。", example: "Scientists reported a breakthrough in cancer treatment." },
+      { word: "ceasefire", meaning: "停戦", level: 3, theme: "world", expl: "敵対行為を一時的/恒久的に停止する合意。", example: "Both sides agreed to a temporary ceasefire." },
+      { word: "verdict", meaning: "評決", level: 3, theme: "world", expl: "裁判で下される最終判断。", example: "The jury reached a guilty verdict." },
+      { word: "outbreak", meaning: "発生（疫病など）", level: 3, theme: "world", expl: "感染症や暴力が急に広がること。", example: "Officials are monitoring a measles outbreak." },
+
+      // level 4
+      { word: "tariff", meaning: "関税", level: 4, theme: "economy", expl: "輸入品に課される税金。", example: "New tariffs may raise prices for consumers." },
+      { word: "legislation", meaning: "法律（制定）", level: 4, theme: "politics", expl: "法律を作成・可決する行為やその法律。", example: "The new legislation aims to protect consumers." },
+      { word: "benchmark", meaning: "指標/基準", level: 4, theme: "economy", expl: "比較の基準となる数値や成績。", example: "GDP per capita is a common benchmark." },
+      { word: "recession", meaning: "景気後退", level: 4, theme: "economy", expl: "経済活動が落ち込む局面。", example: "Analysts say the risk of a recession is easing." },
+      { word: "containment", meaning: "封じ込め", level: 4, theme: "world", expl: "拡大を防ぐために状況を制御。", example: "Containment efforts slowed the virus spread." },
+      { word: "equity", meaning: "株式/自己資本", level: 4, theme: "economy", expl: "企業の所有権（持分）または純資産。", example: "Private equity firms are active in the market." },
+      { word: "quarantine", meaning: "隔離", level: 4, theme: "world", expl: "感染拡大を防ぐための分離措置。", example: "Travelers were placed under quarantine." },
+
+      // level 5
+      { word: "bipartisan", meaning: "超党派の", level: 5, theme: "politics", expl: "複数政党の同意や協力による。", example: "A bipartisan bill passed the committee." },
+      { word: "macroeconomic", meaning: "マクロ経済の", level: 5, theme: "economy", expl: "経済全体の動向に関する。", example: "They discussed macroeconomic indicators." },
+      { word: "photosynthesis", meaning: "光合成", level: 5, theme: "science", expl: "植物が光からエネルギーを得る過程。", example: "Researchers studied photosynthesis efficiency." },
+      { word: "precipitation", meaning: "降水", level: 5, theme: "weather", expl: "雨・雪などが地表へ落下すること。", example: "The region expects heavy precipitation." },
+      { word: "epicenter", meaning: "震央", level: 5, theme: "disaster", expl: "地震の震源直上の地表地点。", example: "The city lies near the earthquake's epicenter." },
+      { word: "underdog", meaning: "下馬評の低い側", level: 5, theme: "sports", expl: "勝利が予想されないチーム/選手。", example: "The underdog team pulled off an upset." },
+      { word: "multilateral", meaning: "多国間の", level: 5, theme: "world", expl: "複数の国が関与する。", example: "They called for multilateral negotiations." },
+    ];
+
+    // -------------------- UTILS --------------------
+    const byKey = (list) => Array.from(new Map(list.map(w => [`${(w.word||'').trim().toLowerCase()}|${(w.theme||'').trim()}|${w.level||''}`, w])).values());
+    const byWord = (list) => Array.from(new Map(list.map(w => [String(w.word||'').trim().toLowerCase(), w])).values());
+    const pick = (arr, n) => { const a=[...arr]; for (let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]];} return a.slice(0, n); };
+    const speak = (text, lang="en-US") => { try{ const u=new SpeechSynthesisUtterance(text); u.lang=lang; u.rate=1; speechSynthesis.cancel(); speechSynthesis.speak(u);}catch{} };
+    const saveLog = (log) => { const k="news_vocab_logs_v1"; const arr=JSON.parse(localStorage.getItem(k)||"[]"); arr.push(log); localStorage.setItem(k, JSON.stringify(arr)); };
+    const loadLogs = () => JSON.parse(localStorage.getItem("news_vocab_logs_v1")||"[]");
+
+    // clear chime & buzz
+    function playOK(){ try{ const C=window.AudioContext||window.webkitAudioContext; const ctx=new C(); const t=ctx.currentTime;
+      const mk=(f,s,d,g=.14)=>{const o=ctx.createOscillator(),gn=ctx.createGain(); o.type="sine"; o.frequency.setValueAtTime(f,t+s); gn.gain.setValueAtTime(g,t+s); gn.gain.exponentialRampToValueAtTime(0.0001,t+s+d); o.connect(gn).connect(ctx.destination); o.start(t+s); o.stop(t+s+d+.02);};
+      mk(660,0,.1); mk(880,.1,.1); mk(1047,.2,.12); setTimeout(()=>ctx.close(),600);}catch{}
+    }
+    function playNG(){ try{ const C=window.AudioContext||window.webkitAudioContext; const ctx=new C(); const t=ctx.currentTime;
+      const o=ctx.createOscillator(), g=ctx.createGain(); o.type="square"; o.frequency.setValueAtTime(180,t); g.gain.setValueAtTime(.16,t); g.gain.exponentialRampToValueAtTime(0.0001,t+.28); o.connect(g).connect(ctx.destination); o.start(t); o.stop(t+.3); setTimeout(()=>ctx.close(),400);}catch{}
+    }
+
+    // --- CSV parsing (RFC4180-lite, quotes + commas supported) ---
+    function parseCSV(text){
+      const rows=[]; let i=0, cur="", inQ=false, row=[];
+      while(i<text.length){
+        const ch=text[i];
+        if(inQ){
+          if(ch==='\"'){
+            if(text[i+1]==='\"'){ cur+='\"'; i+=2; continue; } // escaped quote
+            inQ=false; i++; continue;
+          } else { cur+=ch; i++; continue; }
+        } else {
+          if(ch==='\"'){ inQ=true; i++; continue; }
+          if(ch===','){ row.push(cur); cur=""; i++; continue; }
+          if(ch==='\n'){ row.push(cur); rows.push(row); row=[]; cur=""; i++; continue; }
+          if(ch==='\r'){ i++; continue; }
+          cur+=ch; i++; continue;
+        }
+      }
+      row.push(cur); rows.push(row);
+      // trim trailing empty last row if needed
+      while(rows.length && rows[rows.length-1].every(c=>c.trim()==="")) rows.pop();
+      return rows;
+    }
+
+    // -------------------- POOL BUILDER --------------------
+    function buildPool({ themeMode, themes, levelMode, levelFixed, questionCount, words }){
+      const themeFilter = w => themeMode==="fixed" ? (themes?.length? themes.includes(w.theme): true) : true;
+      const levelFilter = w => levelMode==="fixed" ? Number(w.level)===Number(levelFixed) : true;
+      let candidates = byWord(words.filter(w => themeFilter(w) && levelFilter(w)));
+      let size = questionCount;
+      if (themeMode==="fixed") size = Math.min(size, candidates.length);
+      if (themeMode==="random" && candidates.length < size){
+        candidates = byWord([...candidates, ...words.filter(levelFilter)]);
+      }
+      const chosen = pick(candidates, Math.min(size, candidates.length));
+      return chosen.map((w,i)=>({...w, id: i+"-"+w.word+"-"+Math.random().toString(36).slice(2)}));
+    }
+
+    // -------------------- APP --------------------
+    function App(){
+      const [allWords, setAllWords] = useState(DEFAULT_WORDS);
+      const [themeMode,setThemeMode]=useState("fixed"); // "fixed" | "random"
+      const [selectedThemes,setSelectedThemes]=useState([]);
+      const [levelMode,setLevelMode]=useState("random"); // "fixed" | "random"
+      const [levelFixed,setLevelFixed]=useState(1);
+      const [questionCount,setQuestionCount]=useState(10);
+      const [started,setStarted]=useState(false);
+      const [showLogs,setShowLogs]=useState(false);
+      const [direction,setDirection]=useState("EN2JA"); // EN2JA | JA2EN
+
+      const onCSVFile = (file) => {
+        if(!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try{
+            const text = String(reader.result||"");
+            const rows = parseCSV(text);
+            if(rows.length===0) { alert("CSVが空です"); return; }
+            // header detection
+            const header = rows[0].map(h=>h.trim().toLowerCase());
+            let idx = { word:-1, meaning:-1, level:-1, theme:-1, expl:-1, example:-1 };
+            const keys = Object.keys(idx);
+            header.forEach((h,i)=>{ if(h in idx) idx[h]=i; });
+            // if no header, assume standard order
+            const hasHeader = header.includes("word") || header.includes("meaning");
+            const start = hasHeader?1:0;
+            const data = [];
+            for(let r=start;r<rows.length;r++){
+              const row = rows[r];
+              const get = (k, def="") => {
+                if(idx[k]===-1){ // fallback to positional
+                  const pos = {word:0,meaning:1,level:2,theme:3,expl:4,example:5}[k];
+                  return (row[pos]??def).trim();
+                }
+                return (row[idx[k]]??def).trim();
+              };
+              const w = get("word");
+              const m = get("meaning");
+              const lv = Number(get("level", "0"))||0;
+              const th = get("theme");
+              const ex = get("expl");
+              const eg = get("example");
+              if(!w || !m) continue;
+              data.push({ word:w, meaning:m, level: lv>0?lv:1, theme: th||"world", expl: ex||"", example: eg||"" });
+            }
+            if(data.length===0){ alert("有効な行が見つかりませんでした。word, meaning は必須です。"); return; }
+            // enforce uniqueness by (word|theme|level)
+            const merged = byKey([...allWords, ...data]);
+            setAllWords(merged);
+            alert(`読み込み完了：${data.length}語を追加しました（重複は除外）。`);
+          }catch(e){ console.error(e); alert("CSVの読み込みに失敗しました"); }
+        };
+        reader.readAsText(file, "UTF-8");
+      };
+
+      return (
+        <div className="wrap">
+          <header>
+            <h1>ニュース英単語クイズ <span className="muted">v1.3</span></h1>
+            <div className="row" style={{flexWrap:"wrap"}}>
+              <button className="btn sec" onClick={()=>setShowLogs(v=>!v)}>学習記録</button>
+              <CSVPanel onCSVFile={onCSVFile} />
+            </div>
+          </header>
+
+          {!started ? (
+            <SetupPanel
+              themeMode={themeMode} setThemeMode={setThemeMode}
+              selectedThemes={selectedThemes} setSelectedThemes={setSelectedThemes}
+              levelMode={levelMode} setLevelMode={setLevelMode}
+              levelFixed={levelFixed} setLevelFixed={setLevelFixed}
+              questionCount={questionCount} setQuestionCount={setQuestionCount}
+              direction={direction} setDirection={setDirection}
+              onStart={()=>setStarted(true)}
+            />
+          ):(
+            <QuizPanel
+              key={"q-"+Date.now()}
+              themeMode={themeMode} themes={selectedThemes}
+              levelMode={levelMode} levelFixed={levelFixed}
+              questionCount={questionCount}
+              words={allWords}
+              direction={direction}
+              onExit={()=>setStarted(false)}
+            />
+          )}
+
+          {showLogs && <Logs onClose={()=>setShowLogs(false)} />}
+
+          <div className="muted" style={{marginTop:8}}>ヒント：音や読み上げが出ない場合は、ページを一度クリックしてから操作してください。</div>
+        </div>
+      );
+    }
+
+    function CSVPanel({ onCSVFile }){
+      const sample = `word,meaning,level,theme,expl,example
+headline,見出し,1,world,記事の冒頭に置かれるタイトル。,This headline drew attention worldwide.
+ballot,投票用紙,2,politics,選挙で使う用紙。,The ballot was counted twice.
+stimulus,景気刺激策,3,economy,経済活動を後押しするための政策。,The stimulus package boosted demand.`;
+      const [show,setShow]=useState(false);
+      return (
+        <div>
+          <button className="btn sec" onClick={()=>setShow(v=>!v)}>CSV読み込み</button>
+          {show && (
+            <div className="modal" onClick={(e)=>{ if(e.target.classList.contains('modal')) setShow(false); }}>
+              <div className="card">
+                <div className="p16">
+                  <div className="row" style={{justifyContent:"space-between"}}>
+                    <h3 style={{margin:0}}>CSVで語彙を追加</h3>
+                    <button className="btn sec" onClick={()=>setShow(false)}>閉じる</button>
+                  </div>
+                  <p className="hint" style={{margin:"8px 0"}}>
+                    形式：<code>word, meaning, level, theme, expl, example</code>（ヘッダー有り/無しどちらでもOK）<br/>
+                    同一 <code>(word|theme|level)</code> は重複として除外されます。
+                  </p>
+                  <div className="row" style={{gap:8, flexWrap:"wrap"}}>
+                    <input className="input" type="file" accept=".csv,text/csv" onChange={e=>onCSVFile(e.target.files?.[0])} />
+                    <details>
+                      <summary>サンプルCSVを表示</summary>
+                      <textarea readOnly className="csvarea">{sample}</textarea>
+                    </details>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    function SetupPanel(props){
+      const { themeMode,setThemeMode, selectedThemes,setSelectedThemes, levelMode,setLevelMode, levelFixed,setLevelFixed, questionCount,setQuestionCount, direction,setDirection, onStart } = props;
+      return (
+        <div className="card">
+          <div className="p16">
+            <section className="grid3">
+              <div>
+                <h2 style={{margin:"8px 0"}}>テーマ</h2>
+                <div className="row" style={{gap: 16, marginBottom: 8, fontSize: 14}}>
+                  <label><input type="radio" name="tm" checked={themeMode==="fixed"} onChange={()=>setThemeMode("fixed")} /> 固定</label>
+                  <label><input type="radio" name="tm" checked={themeMode==="random"} onChange={()=>setThemeMode("random")} /> ランダム</label>
+                </div>
+                <div className="grid4" style={{opacity: themeMode==="random"? .5:1, pointerEvents: themeMode==="random"?"none":"auto"}}>
+                  {THEMES.map(t=>{
+                    const active = selectedThemes.includes(t.key);
+                    return <button key={t.key} className={"chip"+(active?" active":"")} onClick={()=>setSelectedThemes(prev=>active?prev.filter(k=>k!==t.key):[...prev,t.key])}>{t.label}</button>
+                  })}
+                </div>
+                <p className="muted" style={{marginTop:6}}>固定で未選択の場合は全テーマ対象。ランダムは全テーマから出題。</p>
+              </div>
+
+              <div>
+                <h2 style={{margin:"8px 0"}}>レベル</h2>
+                <div className="row" style={{gap:12, fontSize:14}}>
+                  <label><input type="radio" name="lv" checked={levelMode==="random"} onChange={()=>setLevelMode("random")} /> ランダム</label>
+                  <label><input type="radio" name="lv" checked={levelMode==="fixed"} onChange={()=>setLevelMode("fixed")} /> 固定</label>
+                  {levelMode==="fixed" && (
+                    <select className="select" value={levelFixed} onChange={e=>setLevelFixed(Number(e.target.value))}>
+                      {[1,2,3,4,5].map(n=><option key={n} value={n}>{n}</option>)}
+                    </select>
+                  )}
+                </div>
+                <p className="muted">各レベルの内容は重複しないように設計</p>
+              </div>
+
+              <div>
+                <h2 style={{margin:"8px 0"}}>出題方向</h2>
+                <div className="row" style={{gap:12, fontSize:14}}>
+                  <label><input type="radio" name="dir" checked={direction==="EN2JA"} onChange={()=>setDirection("EN2JA")} /> 英→日（英単語の意味を選ぶ）</label>
+                  <label><input type="radio" name="dir" checked={direction==="JA2EN"} onChange={()=>setDirection("JA2EN")} /> 日→英（日本語の意味に合う英単語を選ぶ）</label>
+                </div>
+              </div>
+            </section>
+
+            <section className="grid2" style={{marginTop:16}}>
+              <div>
+                <h2 style={{margin:"8px 0"}}>問題数</h2>
+                <select className="select" value={questionCount} onChange={e=>setQuestionCount(Number(e.target.value))}>
+                  {[5,10,15,20,30].map(n=><option key={n} value={n}>{n} 問</option>)}
+                </select>
+              </div>
+              <div className="row" style={{alignItems:"end", justifyContent:"end"}}>
+                <button className="btn" onClick={onStart}>クイズ開始</button>
+              </div>
+            </section>
+          </div>
+        </div>
+      );
+    }
+
+    function QuizPanel({ themeMode, themes, levelMode, levelFixed, questionCount, words, direction, onExit }){
+      const basePool = useMemo(()=>buildPool({ themeMode, themes, levelMode, levelFixed, questionCount, words }), [themeMode,themes,levelMode,levelFixed,questionCount,words]);
+      const [pool, setPool] = useState(basePool);
+      const [i,setI]=useState(0);
+      const [answered,setAnswered]=useState(null); // true/false/null
+      const [selected,setSelected]=useState(null);
+      const [ok,setOK]=useState(0);
+      const [wrongs,setWrongs]=useState([]);
+      const [lastWrong,setLastWrong]=useState(null); // {question, options}
+
+      const cur = pool[i] || null;
+
+      useEffect(()=>{ 
+        if(cur){
+          // 英→日では単語を、日→英では日本語意味を読み上げない（必要なら英語例文のみ）
+          if(direction==="EN2JA"){ speak(cur.word,"en-US"); }
+        }
+      }, [cur?.id, direction]);
+
+      const options = useMemo(()=>{
+        if(!cur) return [];
+        if(direction==="EN2JA"){
+          const wrongs = pick( byWord( words.filter(w=>w.word!==cur.word) ).map(w=>w.meaning), 3 );
+          return pick([cur.meaning, ...wrongs], 4);
+        } else {
+          const wrongs = pick( byWord( words.filter(w=>w.word!==cur.word) ).map(w=>w.word), 3 );
+          return pick([cur.word, ...wrongs], 4);
+        }
+      }, [cur?.id, direction, words]);
+
+      const choose = (m)=>{
+        if(answered!==null) return;
+        setSelected(m);
+        const ok = (direction==="EN2JA") ? (m===cur.meaning) : (m===cur.word);
+        setAnswered(ok);
+        if(ok){ setOK(v=>v+1); playOK(); }
+        else { setWrongs(list=>byWord([...list, cur])); setLastWrong({question: cur, options}); playNG(); }
+      };
+
+      const askRetryWrongNow = ()=>{
+        if(!lastWrong) return;
+        // 同じ問題をもう一度（選択肢は再シャッフル）
+        const q = lastWrong.question;
+        const regenOptions = (direction==="EN2JA")
+          ? pick([q.meaning, ...pick(byWord(words.filter(w=>w.word!==q.word)).map(w=>w.meaning), 3)], 4)
+          : pick([q.word, ...pick(byWord(words.filter(w=>w.word!==q.word)).map(w=>w.word), 3)], 4);
+        setSelected(null); setAnswered(null);
+        // 直近の問題を差し替え（進行度は進めない）
+        const newPool = [...pool];
+        newPool[i] = {...q, id: q.id+"-retry"+Math.random().toString(36).slice(2)};
+        setPool(newPool);
+      };
+
+      const finish = ()=>{
+        saveLog({ ts: Date.now(), themes: themeMode==="fixed" && themes?.length? themes : ["random"], level: levelMode==="fixed"? levelFixed : "random", total: pool.length, correct: ok, dir: direction });
+        if(wrongs.length>0){
+          if(confirm(`終了です。正解 ${ok}/${pool.length}\n不正解 ${wrongs.length} 語だけ再チャレンジしますか？`)){
+            const retryPool = wrongs.map((w,idx)=>({...w, id: "retry-"+idx+"-"+w.word+"-"+Math.random().toString(36).slice(2)}));
+            setPool(retryPool); setI(0); setAnswered(null); setSelected(null); setOK(0); setWrongs([]); setLastWrong(null);
+            return;
+          }
+        }
+        onExit();
+      };
+
+      const next = ()=>{
+        if(i+1>=pool.length){ finish(); return; }
+        setI(v=>v+1); setAnswered(null); setSelected(null); setLastWrong(null);
+      };
+
+      if(!cur){
+        return (
+          <div className="card"><div className="p16">
+            <p>出題できる単語が足りません。テーマ/レベル/問題数を見直してください。</p>
+            <button className="btn sec" onClick={onExit}>戻る</button>
+          </div></div>
+        );
+      }
+
+      const progress = Math.round(((i + (answered!==null?1:0)) / pool.length) * 100);
+      const questionLabel = (direction==="EN2JA") ? cur.word : cur.meaning;
+
+      return (
+        <div className="card">
+          <div className="p16">
+            <div className="row" style={{justifyContent:"space-between"}}>
+              <div className="muted" style={{fontSize:14}}>{i+1} / {pool.length}</div>
+              <div className="bar"><div style={{width: progress+"%"}}></div></div>
+            </div>
+
+            <div className="row" style={{marginTop:12, alignItems:"center"}}>
+              <div style={{fontSize:22, fontWeight:800}}>{questionLabel}</div>
+              {direction==="EN2JA" && <button className="btn sec icon" onClick={()=>speak(cur.word,"en-US")}>🔊</button>}
+            </div>
+
+            <div className="grid2" style={{marginTop:12}}>
+              {options.map(m => {
+                const okAns = (direction==="EN2JA") ? cur.meaning : cur.word;
+                const isOK = answered!==null && m===okAns;
+                const isNG = answered===false && selected===m;
+                let cls="opt"; if(isOK) cls+=" ok"; else if(isNG) cls+=" ng";
+                return <button key={m} className={cls} onClick={()=>choose(m)}>{m} {isOK && <span style={{float:"right",color:"var(--ok)"}}>○</span>} {isNG && <span style={{float:"right",color:"var(--ng)"}}>×</span>}</button>
+              })}
+            </div>
+
+            {answered!==null && (
+              <div style={{marginTop:12, padding:12, border:"1px solid var(--border)", borderRadius:12}}>
+                <div className="muted" style={{marginBottom:4}}>解説</div>
+                <div style={{marginBottom:6}}>{cur.expl || "（解説は未入力）"}</div>
+                <div className="row" style={{gap:6, fontSize:13}}>
+                  <span className="muted">例文</span>
+                  {cur.example ? <button className="btn sec icon" onClick={()=>speak(cur.example,"en-US")}>▶️</button> : <span className="muted">（例文なし）</span>}
+                </div>
+                {cur.example && <div style={{marginTop:4}}>{cur.example}</div>}
+              </div>
+            )}
+
+            <div className="row" style={{justifyContent:"space-between", marginTop:12, flexWrap:"wrap", gap:8}}>
+              <div className="muted" style={{fontSize:14}}>正解数: {ok}</div>
+              <div className="row" style={{gap:8}}>
+                {answered===false && (
+                  <>
+                    <button className="btn dan" onClick={finish}>このまま終了</button>
+                    <button className="btn" onClick={askRetryWrongNow}>この問題をもう一度</button>
+                  </>
+                )}
+                {answered!==null ? (
+                  <button className="btn" onClick={next}>次へ</button>
+                ) : (
+                  <span className="muted">回答してください</span>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function Logs({ onClose }){
+      const logs = loadLogs().slice().reverse();
+      const totalSessions = logs.length;
+      const totalQ = logs.reduce((s,l)=>s+(l.total||0),0);
+      const totalC = logs.reduce((s,l)=>s+(l.correct||0),0);
+      const acc = totalQ ? Math.round((totalC/totalQ)*100) : 0;
+
+      return (
+        <div className="modal" onClick={(e)=>{ if(e.target.classList.contains('modal')) onClose(); }}>
+          <div className="card">
+            <div className="p16">
+              <div className="row" style={{justifyContent:"space-between"}}>
+                <h3 style={{margin:0}}>学習記録</h3>
+                <button className="btn sec" onClick={onClose}>閉じる</button>
+              </div>
+
+              <div className="grid3" style={{margin:"8px 0"}}>
+                <div className="card" style={{padding:12}}><div className="muted">セッション数</div><div style={{fontSize:18, fontWeight:700}}>{totalSessions}</div></div>
+                <div className="card" style={{padding:12}}><div className="muted">累計正答率</div><div style={{fontSize:18, fontWeight:700}}>{acc}%</div></div>
+                <div className="card" style={{padding:12}}><div className="muted">累計正解/出題</div><div style={{fontSize:18, fontWeight:700}}>{totalC} / {totalQ}</div></div>
+              </div>
+
+              <div style={{maxHeight:260, overflow:"auto", border:"1px solid #eee", borderRadius:12}}>
+                <table className="tbl">
+                  <thead>
+                    <tr><th>日時</th><th>テーマ</th><th>レベル</th><th>方向</th><th style={{textAlign:"right"}}>正解/出題</th></tr>
+                  </thead>
+                  <tbody>
+                    {logs.length===0 ? (
+                      <tr><td colSpan="5" style={{padding:8, textAlign:"center", color:"#777"}}>まだ記録がありません</td></tr>
+                    ) : logs.map((l,i)=>(
+                      <tr key={i}>
+                        <td>{new Date(l.ts).toLocaleString()}</td>
+                        <td>{Array.isArray(l.themes)? l.themes.join(", "): l.themes}</td>
+                        <td>{l.level}</td>
+                        <td>{l.dir||"EN2JA"}</td>
+                        <td style={{textAlign:"right"}}>{l.correct} / {l.total}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(<App/>);
+  </script>
+</body>
+</html>
